@@ -4,7 +4,7 @@ import {catalog} from '../worker/learning/catalog.js'
 import {curricula} from '../worker/learning/curricula.mjs'
 import {createFramework} from '../worker/learning/framework.mjs'
 import worker from '../dist/server/index.js'
-import {sandbox,localCall} from './mock-store.mjs'
+import {sandbox,localCall,frameworkOnly} from './mock-store.mjs'
 globalThis.fetch=()=>{throw Error('offline')}
 const {env,sqlite}=sandbox()
 const subject='数学',api='study_framework',f=catalog.framework
@@ -16,7 +16,7 @@ async function rpc(name,args={},error=false,call=request){
  assert.equal(result.isError,error,result.content[0].text)
  return JSON.parse(result.content[0].text)
 }
-const noStore=localCall(worker,{get DB(){throw Error('Unexpected personal read')}})
+const noStore=localCall(worker,frameworkOnly(env))
 const all=await rpc(api,{},false,noStore)
 assert.equal(all.chapters.length,18)
 assert.equal(all.chapters.reduce((n,c)=>n+c.count,0),105)
@@ -55,7 +55,7 @@ assert(more.items[0].base.length)
 assert.deepEqual(await rpc('get_learning_profile',{keyword:'框架·目录'},false,noStore),all)
 assert.deepEqual(await rpc('get_learning_profile',{keyword:'框架·三角恒等变换',limit:2},false,noStore),part)
 await rpc(api,{includePersonal:true},true)
-await rpc(api,{subject:'其他'},true)
+assert.equal((await rpc(api,{subject:'其他'})).configured,false)
 await rpc(api,{limit:100},true)
 assert.deepEqual(f.classify(subject,'含参函数的零点问题',['函数的概念与性质']).chapters,['函数的概念与性质'])
 assert(!f.classify(subject,'含参函数的零点问题').focus)

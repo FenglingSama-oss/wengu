@@ -51,8 +51,15 @@ function actualData(db){
  return actual
 }
 
-function publish(root,view){
- const target=join(root,'我的学习档案.html'),html=learningPage(catalog.framework.reader(view))
+function resolveFramework(overrides){
+ if(!overrides||typeof overrides!=='object'||Array.isArray(overrides))throw Error('Invalid framework snapshot')
+ for(const [s,v] of Object.entries(overrides)){
+   if(!str(s)||s.length>36||v!==null&&!Array.isArray(v?.chapters))throw Error('Invalid framework subject')
+ }
+ return catalog.resolve(overrides)
+}
+function publish(root,view,active){
+ const target=join(root,'我的学习档案.html'),html=learningPage(active.framework.reader(view))
  if(existsSync(target)&&readFileSync(target,'utf8')===html)return false
  const tmp=target+'.'+randomUUID()+'.writing'
  try{
@@ -71,8 +78,9 @@ export function renderLocalLearning(root=dirname(home),now){
   db.exec('PRAGMA busy_timeout=5000; BEGIN')
   const last=status(db,'last'),at=now??Date.parse(last)
   if(!Number.isFinite(at))throw Error('No local learning snapshot')
-  const view=engine.profile(actualData(db),at)
-  const rendered=publish(root,view)
+  const active=resolveFramework(JSON.parse(status(db,'framework')||'{}'))
+  const view=createLearning(active).profile(actualData(db),at)
+  const rendered=publish(root,view,active)
   db.exec('COMMIT')
   return {ok:true,rendered,syncedAt:last,...view.summary}
  }finally{db.close()}
@@ -133,14 +141,19 @@ export function mirrorLearning(snapshot,root=dirname(home)){
   const applied=same?{changes:0,retired:0}:applyRows(db,data,full)
   const actual=actualData(db)
   if(same)assertSame(data,actual,full)
-  const view=engine.profile(actual,when)
+  const priorFramework=status(db,'framework')
+  const encoded=snapshot.framework===undefined?priorFramework:JSON.stringify(snapshot.framework)
+  if(same&&priorFramework&&encoded!==priorFramework)throw Error('Conflicting framework snapshots at same time')
+  const active=resolveFramework(JSON.parse(encoded||'{}'))
+  const view=createLearning(active).profile(actual,when)
+  if(encoded!==priorFramework)saveStatus(db,'framework',encoded)
   if(!same){
    saveStatus(db,'last',snapshot.syncedAt)
    if(full)saveStatus(db,'full',snapshot.syncedAt)
   }
   db.exec('COMMIT')
   // Rebuild the file even on an equal-timestamp retry after a previous disk failure.
-  return {ok:true,...applied,rendered:publish(root,view),...view.summary}
+  return {ok:true,...applied,rendered:publish(root,view,active),...view.summary}
  }catch(err){if(db.isTransaction)db.exec('ROLLBACK');throw err}
  finally{db.close()}
 }

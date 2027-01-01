@@ -247,6 +247,22 @@ try{
   assert.match(await detail.locator('.guide').textContent(),/按需选用/)
   await fit()
  }
+ const standalone=catalog.resolve({'写作':{chapters:[{id:'custom',title:'组织材料',topics:[],items:[
+   {id:'item-demo',name:'识别主旨',body:'先概括段意。<em>示例</em>',base:[],under:'段落',tags:['归纳思路']}]}]}})
+ const dynamic=createLearning(standalone)
+ for(const width of [320,920]){
+  await page.setViewportSize({width,height:850})
+  await page.goto('about:blank')
+  await page.setContent(learningPage(standalone.framework.reader(dynamic.profile(dynamic.empty()))))
+  await tab('知识网络')
+  await page.locator('#subjects').getByText('写作',{exact:true}).click()
+  await page.locator('#chapter').selectOption('组织材料')
+  await page.locator('#find').fill('归纳思路')
+  await list.filter({hasText:'识别主旨'}).click()
+  assert.match(await detail.textContent(),/<em>示例<\/em>/)
+  assert.equal(await detail.locator('em').count(),0)
+  await fit()
+ }
  assert.deepEqual(errors,[])
  console.log('PASS network UI, review states, progress, 5 widths, paged search with 5000 additional points.')
 }finally{await browser.close()}

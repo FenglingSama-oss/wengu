@@ -3,12 +3,12 @@ import assert from 'node:assert/strict'
 import {catalog} from '../worker/learning/catalog.js'
 import {curricula} from '../worker/learning/curricula.mjs'
 import worker from '../dist/server/index.js'
-import {sandbox,localCall} from './mock-store.mjs'
+import {sandbox,localCall,frameworkOnly} from './mock-store.mjs'
 globalThis.fetch=()=>{throw Error('offline')}
 const subject='化学',api='study_framework',f=catalog.framework
 const {chapters,bridges,bridgeGroups}=curricula[subject]
 const {env,sqlite}=sandbox(),request=localCall(worker,env)
-const publicOnly=localCall(worker,{get DB(){throw Error('个人库不应被打开')}})
+const publicOnly=localCall(worker,frameworkOnly(env))
 async function rpc(name,args={},call=request){
  const {result}=await (await call('mcp',{id:1,method:'tools/call',params:{name,arguments:{subject,...args}}})).json()
  assert.equal(result.isError,false,result.content[0].text)

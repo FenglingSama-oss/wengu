@@ -198,7 +198,7 @@ function showGuide(p,detail){
  if(f.lead)guide.append(element('p',f.lead,'small'))
  if(f.lab)guide.append(element('b','学生必做实验 · '+f.lab.name),element('p',f.lab.body))
  const links=course?.bridges.filter(b=>b.items.includes(full(node)))||[]
- if(chapter?.map||links.length){
+ if(chapter?.map||chapter?.lead||chapter?.aside||chapter?.option||links.length){
  const more=element('details')
  more.append(element('summary',links.length?'本章思路与跨章联系':'本章思路'))
  for(const text of [chapter?.lead,chapter?.map,chapter?.aside])if(text)more.append(element('p',text))
@@ -342,8 +342,9 @@ function render(jump=false){
  const network=section==='知识网络',schedule=section==='复习安排',progress=section==='学习进度'
  const all=network?[...graph.values()]:progress?progressRows:view.items
  const available=new Set([...graph.values()].map(p=>p.subject).concat(progressRows.map(p=>p.subject)))
- const order=['数学','物理','化学','生物']
- const options=[...available].sort((x,y)=>order.indexOf(x)-order.indexOf(y))
+ const order=(view.curriculum||[]).map(c=>c.subject)
+ if(network)for(const s of order)available.add(s)
+ const options=[...new Set([...order.filter(s=>available.has(s)),...available])]
  if(!available.has(subject))subject=''
  $('views').replaceChildren(...sections.map(k=>setTab(k,k,section,chooseSection)))
  $('subjects').replaceChildren(...['',...options].map(s=>setTab(s||'全部',s,subject,x=>{subject=x;mode='全部';$('chapter').value='';reset()})))
@@ -389,7 +390,7 @@ function render(jump=false){
   return network?text.normalize('NFKC').replace(/−/g,'-').replace(/[\\s、，,。·“”]/g,''):text
  }
  const raw=searchable($('find').value.trim().replace(/^#/,''))
- const kw=network&&subject==='生物'?raw.replace(/^一轮(?:书|复习)?第?([一二三四五六七八九十0-9]+)章$/,'一轮第$1章'):raw
+ const kw=network&&view.curriculum?.some(c=>c.subject===subject&&c.guide)?raw.replace(/^一轮(?:书|复习)?第?([一二三四五六七八九十0-9]+)章$/,'一轮第$1章'):raw
  const base=all.filter(p=>(!subject||p.subject===subject)&&(progress||!$('kind').value||$('kind').value===p.dimension)&&
  (!network||!chapters.value||p.areas.includes(chapters.value)||p.frame?.round?.includes(chapters.value))&&(!kw||[
  p.name,...(p.areas||[]),p.frame?.book,p.frame?.under,...(p.frame?.tags||[]),
@@ -400,7 +401,7 @@ function render(jump=false){
  let filters
  if(network){
  const hasFramework=(view.curriculum||[]).some(c=>!subject||c.subject===subject)
- $('caption').textContent=subject==='生物'&&hasFramework?'按教材或一轮书选章，也可搜“一轮第8章”“实验专题”。拔高拓展按需选用，各项分别复习。':subject==='化学'&&hasFramework?'按教材选章，或搜“跨章重点”“学生必做实验”。每项根据个人记录单独计算复习日期。':hasFramework?'按章节找基础知识和练习重点。展开重点可看练习思路。个人记录单独计算复习日期。':'按章节浏览知识与能力。关联只说明它们可能一起使用，未记录的内容不计入个人档案。'
+ $('caption').textContent=subject==='生物'&&hasFramework?'按教材或一轮书选章，也可搜“一轮第8章”“实验专题”。拔高拓展按需选用，各项分别复习。':subject==='化学'&&hasFramework?'按教材选章，或搜“跨章重点”“学生必做实验”。每项根据个人记录单独计算复习日期。':hasFramework?'按章节查练习重点。可在 GPT 对话中增删改框架，刷新后查看。个人复习日期单独计算。':'按章节浏览知识与能力。关联只说明它们可能一起使用，未记录的内容不计入个人档案。'
  filters={'全部':yes,...(hasFramework?{'练习重点':p=>!!p.frame}:{}),'已入档':p=>!p.catalogOnly,'个人补充':p=>!p.catalogOnly&&!p.listed,'未记录':p=>p.catalogOnly}
  }else if(progress){
  $('caption').textContent='显示每项内容最近确认的进度，可能滞后。预习和未学内容暂不进入主动复习。'

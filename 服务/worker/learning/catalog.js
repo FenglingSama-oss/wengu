@@ -314,6 +314,20 @@ export const catalog=(()=>{
  化学:[['溶液电中性','离子大量共存条件'],['离子方程式的拆写原则','电解质的强弱'],['化学平衡移动','溶液的酸碱性'],['物质的检验','离子反应']],
  生物:[['自由扩散','渗透作用'],['光合色素','纸层析分离原理'],['细胞呼吸','光合作用'],['细胞分化','蛋白质的结构与功能']]
  }
+ // Work on an independent index for each requested set of overrides. Never mutate the shared catalogue.
+ function build(data) {
+ // A legacy grouping can share a title with a textbook chapter. Track that
+ // chapter by stable ID so a removed title cannot return through the old graph.
+ const sectionsBySubject=Object.fromEntries(Object.keys(data).map(s=>{
+   if(!Object.hasOwn(chapters,s))return [s,[]]
+   if(data[s]===curricula[s])return [s,chapters[s]]
+   const baseline=new Map(curricula[s].chapters.map(c=>[c.title,c.id]))
+   const live=new Map(data[s].chapters.map(c=>[c.id,c.title]))
+   return [s,chapters[s].flatMap(([title,...items])=>{
+     const current=baseline.has(title)?live.get(baseline.get(title)):title
+     return current?[[current,...items]]:[]
+   })]
+ }))
  const index=new Map(),key=(s,n)=>s+'\0'+n
  const knowledge=n=>normalize('知识·'+n)
  function node(subject,name,chapter,lookup=false){
@@ -327,7 +341,8 @@ export const catalog=(()=>{
  if(!a.related.some(edge=>edge.name===b.name))a.related.push({name:b.name,type})
  if(!b.related.some(edge=>edge.name===a.name))b.related.push({name:a.name,type:back})
  }
- for(const [s,sections] of Object.entries(chapters)){
+ for(const [s,sections] of Object.entries(sectionsBySubject)){
+ if(!Object.hasOwn(chapters,s))continue
  for(const [chapter,topic,...parts] of sections){
  const parent=node(s,knowledge(topic),chapter)
  for(const part of parts)link(parent,node(s,knowledge(part),chapter),'包含')
@@ -346,11 +361,19 @@ export const catalog=(()=>{
  for(const skill of skills)link(base,node(s,normalize(skill),'解题能力'),'关联')
  }
  }
- const framework=createFramework(curricula,chapters,normalize)
+ const framework=createFramework(data,sectionsBySubject,normalize)
  framework.connect(node,link,[...index.values()])
  const nodes=Object.freeze([...index.values()])
  for(const n of nodes){for(const e of n.related)Object.freeze(e);Object.freeze(n.related);Object.freeze(n)}
  const network=(subject='')=>subject?nodes.filter(n=>n.subject===subject.replace(/^高中/,'')):nodes
  const related=(subject,name)=>index.get(key(subject.replace(/^高中/,''),normalize(name)))?.related||[]
  return {normalize,historical,teach,check,network,related,framework}
+ }
+ const original=build(curricula)
+ function resolve(overrides={},subject=''){
+   if(!Object.keys(overrides).length)return original
+   const sources={...curricula,...overrides}
+   return build(Object.fromEntries(Object.entries(sources).filter(([s,value])=>value&&(!subject||subject===s))))
+ }
+ return {...original,resolve,original:s=>Object.hasOwn(curricula,s)?curricula[s]:null,subjects:Object.keys(curricula)}
 })()

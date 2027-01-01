@@ -1,4 +1,4 @@
-# 温故
+# 温故 · 四科版
 
 温故帮助高中生决定下次复习什么。它按知识点和解题方法安排间隔，覆盖数学、物理、化学和生物。
 
@@ -10,6 +10,18 @@
 - [学习引擎](服务/worker/learning/engine.js) 处理作答证据、间隔和休眠。[复习服务](服务/worker/review/service.js) 提供候选和抽查，供模型自主命题。
 - [学习页面](服务/worker/learning/page.js) 显示学习档案和知识网络。[服务入口](服务/worker/index.js) 连接页面、工具与数据库。
 - [同步](同步) 和 [本地镜像](服务/local/mirror.mjs) 提供可选的 Windows 单向备份。
+
+## 用 GPT 编辑知识框架
+
+内置数学、物理、化学、生物共 90 章。想从空目录开始，可以用[自定义框架版](https://github.com/FenglingSama-oss/wengu/tree/framework-free)。
+
+首次使用需要自行部署温故并将自己的 MCP 服务连接到 GPT。已部署旧版的用户请先备份原库，按顺序补齐尚未应用的迁移（包括 [0003](服务/drizzle/0003_framework_versions.sql)），更新服务一次，确认 GPT 能看到 `edit_framework`。之后用对话修改框架即可，无需再次部署。
+
+试着对 GPT 说“在温故数学的数列一章，加一个重点叫由前 n 项和求通项时核对首项”。 接着可以说“把刚加的重点改名”“把它移到另一章”“从框架中删除这个重点”或“撤销上次框架修改”。也可以修改前置知识和跨章联系。
+
+修改按账号和学科保存，刷新档案页即可查看。新增条目不会自动记为学过，删除条目保留已有作答和复习安排。版本历史可恢复，删除后的旧版本仍保存在自己的数据库中。请只填写通用知识，避免写入身份信息、密钥、聊天和原题。
+
+GPT 编辑前用 `study_framework` 查询该科当前版本，可用关键词和 `forEdit=true` 核对原名。提交时用 `edit_framework` 传 `subject`、`expectedRevision` 和 `changes`，支持 `preview=true` 预览。收到冲突先重查。用 `history=true` 查询历史，恢复时用 `restoreRevision` 代替 `changes`，0 表示该科初始目录。恢复会影响整科，其他科目不变。
 
 ## 预览和验证
 

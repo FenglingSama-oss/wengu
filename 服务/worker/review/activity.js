@@ -1,6 +1,8 @@
 // Outside the learning timeline. A read can never become evidence.
 export function createActivity() {
-  const subjects = ['数学', '物理', '化学', '生物']
+  // Keep existing activity keys intact, reserve the mirror replay marker.
+  const original = ['数学', '物理', '化学', '生物']
+  const actionKey = s => original.includes(s) ? s : 'queue/'+s
   async function advance(db, owner, action, time, count) {
     const [row] = await db.batch([db.prepare(
       'INSERT INTO wengu_activity(owner,action,at_ms,count_value) VALUES (?,?,?,?) ' +
@@ -12,8 +14,8 @@ export function createActivity() {
   }
   const mirror = (db, owner, time) => advance(db, owner, 'mirror', time, 0)
   async function note(db, owner, subject, count) {
-    if (!subjects.includes(subject)) return
-    try { await advance(db, owner, subject, Date.now(), count) }
+    if (!subject || subject.length>36) return
+    try { await advance(db, owner, actionKey(subject), Date.now(), count) }
     catch { console.warn('queue receipt unavailable') }
   }
   async function recent(db, owner, subject) {
@@ -21,8 +23,8 @@ export function createActivity() {
       'SELECT action,at_ms,count_value FROM wengu_activity WHERE owner=?'
     ).bind(owner)])
     return Object.fromEntries(row.results
-      .filter(r => subjects.includes(r.action) && (!subject || subject === r.action))
-      .map(r => [r.action, {at:new Date(r.at_ms).toISOString(), returned:r.count_value, unit:'候选组'}]))
+      .filter(r => (original.includes(r.action)||r.action.startsWith('queue/')) && (!subject || actionKey(subject) === r.action))
+      .map(r => [r.action.replace(/^queue\//,''), {at:new Date(r.at_ms).toISOString(), returned:r.count_value, unit:'候选组'}]))
   }
   return {mirror, note, recent}
 }

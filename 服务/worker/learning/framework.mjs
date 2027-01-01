@@ -13,7 +13,7 @@ export function createFramework(data, elementary, normalize) {
       if (!generic.has(chapter)) generic.set(chapter, new Set())
       for (const name of [topic,...parts]) generic.get(chapter).add(name)
     }
-    const detailed = !!source.chapters?.length
+    const detailed = Array.isArray(source.chapters)
     const chapters = detailed ? source.chapters : [...generic].map(([title,words])=>({
       title, topics:[...words], items:[]
     }))
@@ -44,7 +44,7 @@ export function createFramework(data, elementary, normalize) {
       ...(it.lab?['学生必做实验',it.lab.name]:[])])
     function indexItem(c,it){
       if(!it.id || byId.has(it.id)||byName.has(key(it.name))||!it.name||it.name.length>80||
-         !it.body||!it.base?.length||!it.under)throw Error('请核实学科框架中的练习重点')
+         !it.body||!Array.isArray(it.base)||!it.under)throw Error('请核实学科框架中的练习重点')
       const tags=lookupTags(it)
       const row={c,it,name:it.name,tags,words:unique([it.name,it.under,...it.base,...tags])}
       byId.set(it.id,row)
@@ -58,7 +58,7 @@ export function createFramework(data, elementary, normalize) {
     for(const c of chapters){
       const title=c.title
       add(title,title,'',true)
-      for(const tag of [...c.topics,...(source.aliases?.[title]||[])])add(tag,title,'',true)
+      for(const tag of [...c.topics,...(Object.hasOwn(source.aliases||{},title)?source.aliases[title]:[])])add(tag,title,'',true)
       for(const tag of c.topics)modules.set(key(tag),tag)
       if(!detailed){
         for(const name of c.topics)rows.push({c,name:'知识·'+name,words:[name]})
@@ -133,8 +133,10 @@ export function createFramework(data, elementary, normalize) {
       for(const alias of unique([...aliases,...aliases.map(numeric)])){
         ranges.set(key(alias),part)
         for(const c of part){
-          ranges.set(key(alias+c.unit),[c])
-          ranges.set(key(alias+numeric(c.unit)),[c])
+          if(c.unit){
+            ranges.set(key(alias+c.unit),[c])
+            ranges.set(key(alias+numeric(c.unit)),[c])
+          }
           ranges.set(key(alias+c.title),[c])
         }
       }
@@ -197,6 +199,7 @@ export function createFramework(data, elementary, normalize) {
       }
       for(const {c,it,tags} of db.rows){
         const parent=node(s,k(it.under),c.title),point=node(s,it.name,c.title)
+        if(it.id.startsWith?.('item-'))point.chapter=c.title
         link(parent,point,'包含')
         point.frame={chapter:c.title,book:c.book,unit:c.unit,under:it.under,body:it.body,tags,
           ...(it.round?{round:it.round.map(n=>db.guide[n-1].label)}:{}),
@@ -217,9 +220,9 @@ export function createFramework(data, elementary, normalize) {
     }))
     return view
   }
-  function search(subject,{keyword,offset=0,limit=8,full=false}={},view){
+  function search(subject,{keyword,offset=0,limit=8,full=false,forEdit=false}={},view){
     const db=bySubject.get(subject)
-    if(!db)throw Error('请指定数学、物理、化学或生物')
+    if(!db)throw Error('该科尚未接入框架')
     const q=db.guide.length?key(keyword).replace(/^一轮(?:书|复习)?第?([一二三四五六七八九十0-9]+)章$/,'一轮第$1章'):key(keyword)
     const info={subject,level:db.detailed?'知识与练习框架':'基础目录',
       note:'按需选题和归纳，目录不代表已学、掌握或到期。结合实际进度自主命题。'}
@@ -268,6 +271,11 @@ export function createFramework(data, elementary, normalize) {
     const items=results.map(({c,name,it})=>({chapter:c.title,name,...(it?{under:it.under}:{}),
       ...(full&&it?{body:it.body,base:it.base,...(it.lab?{lab:it.lab}:{})}:{})}))
     const extra={}
+    if(forEdit){
+      extra.details=results.map(({it})=>({name:it.name,tags:it.tags||[],keywords:it.keywords||[],round:it.round||[],
+        ...(it.items?{links:it.items.map(id=>db.rows.find(r=>r.it.id===id)?.name)}:{})}))
+      if(chapter)extra.chapterInfo={topics:chapter.topics,aliases:Object.hasOwn(data[subject].aliases||{},chapter.title)?data[subject].aliases[chapter.title]:[]}
+    }
     if(full&&db.detailed){
       extra.overview=unique(results.map(r=>r.c)).map(({book,unit,title,lead,map,aside,option,cross,topics})=>
         ({book,unit,title,lead,map,aside,option,...(cross?{under:topics[0]}:{})}))

@@ -9,8 +9,9 @@ let reads=0
 Object.defineProperty(env,'BUCKET',{get(){ reads++; throw Error('Old archive disabled') }})
 const request=localCall(worker,env)
 const tools=(await (await request('mcp',{method:'tools/list',id:1})).json()).result.tools
-assert.deepEqual(tools.map(t=>t.name).sort(),['get_learning_profile','record_learning_evidence','record_study_scope','review_queue','study_framework','study_summary'])
-assert.ok(tools.every(t=>t.annotations.readOnlyHint===!t.name.startsWith('record_')))
+assert.deepEqual(tools.map(t=>t.name).sort(),['edit_framework','get_learning_profile','record_learning_evidence','record_study_scope','review_queue','study_framework','study_summary'])
+assert.ok(tools.every(t=>t.annotations.readOnlyHint===!(t.name.startsWith('record_')||t.name==='edit_framework')))
+assert.equal(tools.find(t=>t.name==='edit_framework').annotations.destructiveHint,true)
 const rpc=async(name,args={},error=false,user='demo')=>{
  const q=localCall(worker,env,user)
  const {result}=await (await q('mcp',{method:'tools/call',id:1,params:{name,arguments:args}})).json()
@@ -71,4 +72,4 @@ env.DB=db
 assert.equal(count(),2)
 assert.equal(reads,0)
 sqlite.close()
-console.log('温故通过六个工具、权限、停用入口、并发重发、周报、页面、故障与隔离检查，原库访问为零。')
+console.log('温故通过七个工具、权限、停用入口、并发重发、周报、页面、故障与隔离检查，原库访问为零。')
