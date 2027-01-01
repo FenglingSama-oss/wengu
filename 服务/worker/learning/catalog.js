@@ -1,7 +1,7 @@
 import { createFramework } from './framework.mjs'
 
 // This projection can be rebuilt from the JSON alone. No user state lives here.
-export function createCatalog(config) {
+export function createCatalog(config, edited=false) {
   function normalize(name) {
     return name.trim().replace(/^知识(?:点)?\s*[·：:]\s*/, '知识·')
       .replace(/^能力\s*[·：:]\s*/, '').replace(/([\u3400-\u9fff])\s+(?=[\u3400-\u9fff])/g, '$1')
@@ -18,7 +18,11 @@ export function createCatalog(config) {
     if (!a.related.some(e => e.name === b.name)) a.related.push({name: b.name, type})
     if (!b.related.some(e => e.name === a.name)) b.related.push({name: a.name, type: back})
   }
-  const framework = createFramework(config, normalize)
+  const framework = createFramework(config, normalize, edited)
+  function resolve(overrides={}, subject='') {
+    const data=Object.entries({...config,...overrides}).filter(([s,v])=>v&&(!subject||s===subject))
+    return createCatalog(Object.fromEntries(data),true)
+  }
   framework.connect(node, link)
   const nodes = Object.freeze([...index.values()])
   const network = subject => subject ? nodes.filter(n => n.subject === subject) : nodes
@@ -30,5 +34,5 @@ export function createCatalog(config) {
         names: [q.kind === '知识点' && !title.startsWith('知识·') ? '知识·' + title : title]}
     }
   }
-  return {normalize, teach, check: () => null, network, related, framework}
+  return {normalize, resolve, original:framework.original, subjects:framework.subjects, teach, check: () => null, network, related, framework}
 }

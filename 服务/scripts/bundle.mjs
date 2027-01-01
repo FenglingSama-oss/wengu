@@ -6,6 +6,7 @@ import { learningPage } from '../worker/learning/page.js'
 const root = new URL('../', import.meta.url)
 const read = path => readFile(new URL(path, root), 'utf8')
 const modules = {
+  'learning/edit.js': 'createFrameworkEditor',
   'learning/catalog.js': 'createCatalog',
   'learning/engine.js': 'createLearning',
   'learning/page.js': 'learningPage',

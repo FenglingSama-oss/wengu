@@ -342,6 +342,7 @@ function render(jump=false){
  const network=section==='知识网络',schedule=section==='复习安排',progress=section==='学习进度'
  const all=network?[...graph.values()]:progress?progressRows:view.items
  const available=new Set([...graph.values()].map(p=>p.subject).concat(progressRows.map(p=>p.subject)))
+ if(network)for(const c of view.curriculum||[])available.add(c.subject)
  const options=[...available]
  if(!available.has(subject))subject=''
  $('views').replaceChildren(...sections.map(k=>setTab(k,k,section,chooseSection)))

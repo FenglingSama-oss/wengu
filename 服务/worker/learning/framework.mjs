@@ -1,11 +1,11 @@
 // A read-only index. Classification never edits a point, scope, alias or observation.
 // All identifiers, including topic aliases and bridge ids, are subject-local.
-export function createFramework(data, normalize) {
+export function createFramework(data, normalize, edited=false) {
   const unique = a => [...new Set(a.filter(Boolean))]
   const plain = s => normalize(String(s || '')).replace(/^知识·/,'')
   const key = s => plain(s).normalize('NFKC').toLowerCase()
     .replace(/−/g,'-').replace(/[\s、，,。·“”]/g,'')
-  const bySubject = new Map()
+  const bySubject = new Map(), originals=new Map()
   function object(value,path,allowed){
     if(!value || typeof value!=='object' || Array.isArray(value))throw Error(path+' 应为对象')
     if(allowed)for(const k of Object.keys(value))if(!allowed.includes(k))throw Error(path+' 不识别字段 '+k)
@@ -42,12 +42,12 @@ export function createFramework(data, normalize) {
       if(ids.has(id))throw Error(path+' 章节 id 重复')
       ids.add(id)
       for(const field of ['book','unit','lead','map','aside','option'])if(c[field]!==undefined)text(c[field],path+'.'+field)
-      const items=list(c.items,path+'.items',true).map((raw,j)=>{
+      const items=list(c.items,path+'.items',!edited).map((raw,j)=>{
         const at=path+'.items['+j+']'
         const it=typeof raw==='string'?{name:raw}:object(raw,at,
           ['id','name','under','body','base','tags','keywords','lab','round'])
         const name=normalize(text(it.name,at+'.name',80))
-        if(!key(name)||name.startsWith('知识·'))throw Error(at+' 请直接填写练习重点名称')
+        if(!key(name))throw Error(at+' 请直接填写练习重点名称')
         const under=it.under===undefined?title:text(it.under,at+'.under',80)
         const base=labels(it.base,at+'.base')
         if(base.some(v=>!key(v)||v.length>80))throw Error(at+' 请核对基础名称')
@@ -57,7 +57,7 @@ export function createFramework(data, normalize) {
       const topics=unique([...labels(c.topics,path+'.topics'),...items.map(it=>it.under)])
       return {...c,id,title,items,topics,unit:c.unit??''}
     }
-    const chapters=list(source.chapters,where+'.chapters',true).map(chapter)
+    const chapters=list(source.chapters,where+'.chapters',!edited).map(chapter)
     if(source.aliases!==undefined)for(const [title,words] of Object.entries(object(source.aliases,where+'.aliases'))){
       if(!chapters.some(c=>c.title===title))throw Error(where+' 缺少别名所属章节 '+title)
       labels(words,where+'.aliases.'+title)
@@ -170,6 +170,9 @@ export function createFramework(data, normalize) {
         ranges.set(key(book+c.title),[c])
       }
     }
+    // Expand compact JSON shorthand once. Stable IDs survive moves and renames.
+    const canonical=c=>({...c,unit:c.unit||undefined,items:c.items.map(i=>({...i,body:i.body||undefined}))})
+    originals.set(subject,{...source,chapters:chapters.map(canonical),...(extra?{supplement:canonical(extra)}:{})})
     bySubject.set(subject,{chapters,rows,anchors,terms,bridges,cross,byName,directory,modules,ranges,guide,extra})
   }
   function classify(subject,name,topics=[]){
@@ -245,7 +248,7 @@ export function createFramework(data, normalize) {
     }))
     return view
   }
-  function search(subject,{keyword,offset=0,limit=8,full=false}={},view){
+  function search(subject,{keyword,offset=0,limit=8,full=false,forEdit=false}={},view){
     const db=bySubject.get(subject)
     if(!db)return {subject,configured:false,subjects:[...bySubject.keys()],chapters:[],items:[],total:0,
       note:'该学科尚未接入框架，仍可按个人学习记录复习。'}
@@ -296,6 +299,11 @@ export function createFramework(data, normalize) {
     const items=results.map(({c,name,it})=>({chapter:c.title,name,...(it?{under:it.under}:{}),
       ...(full&&it?{body:it.body,base:it.base,...(it.lab?{lab:it.lab}:{})}:{})}))
     const extra={}
+    if(forEdit){
+      extra.details=results.map(({it})=>({name:it.name,tags:it.tags||[],keywords:it.keywords||[],round:it.round||[],
+        ...(it.items?{links:it.items.map(id=>db.rows.find(r=>r.it.id===id)?.name)}:{})}))
+      if(chapter)extra.chapterInfo={topics:chapter.topics,aliases:data[subject].aliases?.[chapter.title]||[]}
+    }
     if(full){
       extra.overview=unique(results.map(r=>r.c)).map(({book,unit,title,lead,map,aside,option,cross,topics})=>
         ({book,unit,title,lead,map,aside,option,...(cross?{under:topics[0]}:{})}))
@@ -304,5 +312,5 @@ export function createFramework(data, normalize) {
     if(view)Object.assign(extra,{personal:personal.slice(offset,end),personalTotal:personal.length})
     return {...info,items,total:chosen.length,...extra,...(end<Math.max(chosen.length,personal.length)?{nextOffset:end}:{})}
   }
-  return {subjects:[...bySubject.keys()],classify,classifyView,reader,connect,search}
+  return {original:s=>originals.get(s)||null,subjects:[...bySubject.keys()],classify,classifyView,reader,connect,search}
 }

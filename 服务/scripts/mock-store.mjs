@@ -5,6 +5,7 @@ export function sandbox(){
  sqlite.exec(fs.readFileSync(new URL('../drizzle/0000_learning.sql',import.meta.url),'utf8'))
  sqlite.exec(fs.readFileSync(new URL('../drizzle/0001_name_lookup.sql',import.meta.url),'utf8'))
  sqlite.exec(fs.readFileSync(new URL('../drizzle/0002_wengu_activity.sql',import.meta.url),'utf8'))
+ sqlite.exec(fs.readFileSync(new URL('../drizzle/0003_framework_versions.sql',import.meta.url),'utf8'))
  const db={
   prepare(sql){if(sql.includes(';'))throw Error('one statement required')
    return {bind(...args){if(args.length>100||args.some(a=>a===undefined))throw Error('invalid values')
@@ -39,6 +40,14 @@ export function sandbox(){
  }
  return {sqlite,env:{DB:db,BUCKET:bucket},store}
 }
+// Default framework queries may only read the framework table, never personal learning records.
+export const frameworkOnly=env=>({DB:{
+ prepare(sql){
+   if(!sql.startsWith('SELECT ')||!sql.includes('wengu_framework_versions')||/learning_|wengu_activity/i.test(sql))throw Error('Unexpected personal read')
+   return env.DB.prepare(sql)
+ },
+ batch:ops=>env.DB.batch(ops)
+}})
 export const localCall=(worker,env,user='demo')=>async(path,data)=>{
  const headers={'oai-authenticated-user-id':user,'Content-Type':'application/json','x-pony':'1'}
  const request=new Request('https://preview.invalid/'+path,{method:data?'POST':'GET',headers,body:data?JSON.stringify(data):undefined})
