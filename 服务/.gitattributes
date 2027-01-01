@@ -1,0 +1,10 @@
+# Match the byte representation of the deployed migrations and local mirror.
+drizzle/0000_learning.sql text eol=crlf
+drizzle/0001_name_lookup.sql text eol=lf
+local/mirror.mjs text eol=crlf
+worker/learning/catalog.js text eol=crlf
+worker/learning/page.js text eol=crlf
+worker/learning/engine.js text eol=lf
+worker/review/*.js text eol=lf
+drizzle/0002_wengu_activity.sql text eol=lf
+worker/index.js text eol=lf

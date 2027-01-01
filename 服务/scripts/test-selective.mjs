@@ -1,0 +1,186 @@
+// Synthetic scenarios only. Run with Node's built-in SQLite, no service access.
+import assert from 'node:assert/strict'
+import {sandbox} from './mock-store.mjs'
+import {catalog} from '../worker/learning/catalog.js'
+import {createLearning} from '../worker/learning/engine.js'
+const learning=createLearning(catalog)
+globalThis.fetch=async()=>{throw Error('Offline test')}
+Date.now=()=>Date.parse('2027-04-25T07:30:00+08:00')
+const {env:{DB:db},sqlite}=sandbox()
+const owner='simulation',subject='数学',name='步骤甲'
+const load=(s='')=>learning.load(db,owner,s)
+const observe=async(studiedOn,context,status,extra={},what=name,sourceType='独立作答')=>learning.record(db,owner,{
+ subject,context,studiedOn,sourceType,attemptKey:[studiedOn,context,what].join('/'),
+ skills:[{name:what,status,evidence:'原答可见 '+context,...extra}]
+})
+const progress=(phase,studiedOn,extra={})=>learning.scope(db,owner,{subject,topic:'章节甲',phase,studiedOn,sourceType:'本人进度',...extra})
+const dataAt=async(day='2027-04-25')=>learning.profile(await load(),Date.parse(day))
+const get=async(what=name,day)=>(await dataAt(day)).items.find(x=>x.name===what)
+const queue=async(day)=>learning.digest(await dataAt(day),subject)
+try {
+ // Evidence changes are dated. A relationship or a progress lead cannot invent mastery.
+ const base=await observe('2026-12-20','新内容初见','薄弱',{training:'低',reason:'一次性线索',related:[{name:'步骤乙',type:'前置'}]})
+ assert.ok(base.saved)
+ assert.equal((await observe('2026-12-20','新内容初见','薄弱',{training:'低'})).duplicate,true)
+ const a=await get()
+ assert.equal(a.training,'低')
+ assert.equal(a.mode,'休眠')
+ assert.equal(a.reviewReason,'一次性线索')
+ assert.equal(a.status,'薄弱')
+ assert.equal((await queue()).proposals.length,0)
+ assert.equal(await get('步骤乙'),undefined)
+ assert.equal(a.related[0].name,'步骤乙')
+ await observe('2026-12-23','再次使用失误','薄弱')
+ assert.equal((await get()).mode,'重新激活')
+ assert.equal((await queue('2026-12-23')).proposals.length,0)
+ assert.equal((await queue('2026-12-24')).proposals.length,1)
+ assert.equal((await get(name,'2026-12-21')).mode,'休眠')
+ await observe('2026-12-24','组合情境','独立',{natural:true})
+ assert.equal((await get(name,'2026-12-25')).mode,'自然覆盖')
+ assert.equal((await queue('2026-12-31')).proposals.length,1)
+ await observe('2027-01-01','另一情境','独立',{natural:true})
+ assert.equal((await get()).mode,'主动训练')
+ assert.equal((await get()).natural,2)
+ assert.equal((await queue()).proposals.length,1)
+ await observe('2027-04-20','更换条件又卡住','薄弱')
+ const recovered=await get()
+ assert.equal(recovered.recurrent,true)
+ assert.equal(recovered.mode,'重新激活')
+ assert.equal(recovered.best.status,'独立')
+ assert.equal((await queue()).proposals[0].last.eventId,recovered.last.eventId)
+ await observe('2027-04-21','需要提示才能解决','独立',{natural:true},name,'提示后完成')
+ assert.equal((await get()).natural,2)
+ assert.equal((await get()).status,'提示')
+ assert.equal((await get()).recurrent,true)
+ await observe('2027-04-22','自己修正','独立')
+ assert.equal((await get()).due,'2027-04-26')
+ assert.equal((await get()).recurrent,false)
+ assert.equal((await queue()).last7.relapses,1)
+ assert.equal((await queue()).last7.regained,1)
+ // Neither an old low value nor a natural-use hint can mask a later relapse.
+ const replay=learning.project([{row:{subject,id:'low',skill:name},attempts:[
+ {id:'seen',createdAt:'2027-03-01T06:00:00Z',result:'correct',sourceType:'独立作答',
+  skills:[{name,status:'独立',training:'低',natural:true,evidence:'综合应用时用对了'}]},
+ {id:'again',createdAt:'2027-03-04T06:00:00Z',result:'wrong',sourceType:'独立作答',
+  skills:[{name,status:'薄弱',training:'低',natural:true,evidence:'实际再次出错'}]}
+ ]}])
+ const wake=learning.profile(replay).items.find(p=>p.name===name)
+ assert.equal(wake.mode,'重新激活')
+ assert.ok(wake.ready)
+ assert.equal(wake.natural,1)
+ console.log('复习价值、自然覆盖和复发验证通过，提示、前置关系和重复提交未冒充独立应用。')
+
+ // Distinct contexts and elapsed time matter, even if the event carries a natural-use tag.
+ await observe('2027-01-10','代入 x=2','独立',{natural:true},'步骤乙')
+ await observe('2027-01-28','代入 x=3','独立',{natural:true},'步骤乙')
+ assert.notEqual((await get('步骤乙')).mode,'休眠')
+ await observe('2027-02-11','图形验证','独立',{natural:true,training:'高'},'步骤乙')
+ assert.equal((await get('步骤乙')).mode,'主动训练')
+ await observe('2027-03-01','同一情境','独立',{natural:true},'步骤丙')
+ await observe('2027-03-01','同日换题','独立',{natural:true},'步骤丙')
+ assert.equal((await get('步骤丙')).mode,'主动训练')
+ await observe('2027-03-01','课上跟读','独立',{natural:true},'步骤丁','学习反馈')
+ assert.equal((await get('步骤丁')).natural,0)
+ assert.equal((await get('步骤丁')).ready,false)
+ await observe('2027-02-01','图形变换','独立',{},'步骤戊')
+ await observe('2027-02-08','建立方程','独立',{},'步骤戊')
+ await observe('2027-02-18','多步推理','独立',{},'步骤戊')
+ assert.equal((await get('步骤戊')).mode,'长期维护')
+ assert.equal((await get('步骤戊')).status,'独立')
+ const rows=await load()
+ const before=JSON.stringify(rows)
+ const view=learning.profile(rows)
+ const q1=learning.digest(view,subject,1),q2=learning.digest(view,subject,1,{offset:q1.nextOffset})
+ assert.equal(q1.totalGroups,3)
+ assert.equal(q1.nextOffset,1)
+ assert.equal(q2.nextOffset,2)
+ assert.equal(learning.digest(view,subject,1,{offset:q2.nextOffset}).nextOffset,undefined)
+ assert.notEqual(q1.proposals[0].last.eventId,q2.proposals[0].last.eventId)
+ assert.equal(JSON.stringify(rows),before)
+ console.log('间隔、换数、反馈、重点保留、分页及只读查询验证通过。')
+
+ const n=(await load()).events.length
+ assert.equal((await progress('在学','2027-01-02')).added,1)
+ assert.ok((await progress('在学','2027-01-03')).duplicate)
+ await progress('学过','2027-01-11')
+ await progress('预习','2027-01-13')
+ await progress('未学','2027-01-13')
+ await progress('在学','2027-01-08')
+ assert.equal((await get('章节甲','2027-01-01')),undefined)
+ assert.equal((await get('章节甲','2027-01-09')).phase,'在学')
+ assert.equal((await get('章节甲','2027-01-12')).phase,'学过')
+ assert.equal((await get('章节甲')).phase,'未学')
+ await progress('学过','2027-01-10')
+ assert.equal((await get('章节甲')).phase,'未学')
+ assert.equal((await queue()).coverage.untestedCount,0)
+ assert.equal((await queue()).progress.length,1)
+ assert.equal((await queue()).progress[0].on,'2027-01-13')
+ await progress('在学','2027-01-21')
+ assert.equal((await queue()).coverage.untestedCount,1)
+ assert.equal((await get('章节甲')).observations,0)
+ assert.equal((await get('章节甲')).ready,false)
+ await progress('预习','2027-01-22',{targets:['步骤乙'],topic:'补充章节'})
+ assert.equal((await get('步骤乙')).ready,false)
+ assert.equal((await get('步骤乙')).best.status,'独立')
+ assert.equal((await queue()).progress.length,2)
+ const old=await learning.scope(db,owner,{subject,topic:'第一章',targets:['知识·旧式范围'],alreadyLearned:true,sourceType:'本人进度'})
+ assert.equal(old.added,1)
+ assert.equal((await load()).events.length,n)
+ await assert.rejects(progress('在学','2027-02-29'))
+ await assert.rejects(progress('在学','2027-05-05'))
+ await assert.rejects(progress('未学','2027-01-03',{alreadyLearned:true}))
+ await assert.rejects(progress('在学','2027-01-03',{topic:'data:image/png;base64,AAA'}))
+ await assert.rejects(progress('学过','2027-01-03',{topic:'准备学习下一章'}))
+ await progress('在学','2027-03-01',{subject:'物理'})
+ assert.deepEqual(await load('高中数学'),learning.forSubject(await load(),'数学'))
+ assert.equal((await load('物理')).points.length,1)
+ assert.equal((await learning.load(db,'another-user')).points.length,0)
+ assert.equal((await dataAt()).summary.linkedSources,0)
+ assert.equal((await dataAt()).summary.scopeSources,4)
+ const legacy={points:[{point_id:'legacy',subject,dimension:'知识点',name:'旧目标'}],events:[],references:[
+ {source_id:'scope/legacy',subject,active:1,topic:'旧章节',basis:'已学范围',points_json:'["legacy"]'}]}
+ assert.equal(learning.profile(legacy).items[0].confirmedScope,true)
+ assert.equal(learning.profile(legacy).progress[0].on,null)
+ const original={points:legacy.points,references:[{...legacy.references[0],source_id:'q',basis:'历史失误',review_on:'2026-05-01'}],events:[]}
+ assert.equal(learning.digest(learning.profile(original),subject).totalGroups,0)
+ console.log('进度更正、同日变更、回填、范围去重、历史线索及分科隔离验证通过。')
+
+ // Populate the actual schema in memory. No production data, no remote calls.
+ const insertPoint=sqlite.prepare('INSERT INTO learning_points VALUES(?,?,?,?,?)')
+ const insertEvent=sqlite.prepare('INSERT INTO learning_events VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)')
+ const sizes=[]
+ for(const total of [50,5000]){
+ const account='synthetic'+total
+ sqlite.exec('BEGIN')
+ for(let i=0;i<total;i++){
+ const point_id='point/'+i
+ const name='步骤'+String(i).padStart(4,'0')
+ insertPoint.run(account,point_id,subject,'能力',name)
+ const marks=[{point_id,status:'薄弱',evidence:'更换条件后出现错误',training:'常规',related:[{type:'关联',name:'步骤'+String((i+1)%total).padStart(4,'0')}]}]
+ insertEvent.run(account,'direct/'+i,subject,'2027-04-22T10:00:00.000Z','独立记录',null,'独立作答','综合任务','context/'+i,'observed','key/'+i,JSON.stringify(marks),1)
+ }
+ sqlite.exec('COMMIT')
+ const start=performance.now()
+ const data=await learning.load(db,account,subject)
+ const view=learning.profile(data)
+ const queue=learning.digest(view,subject)
+ const elapsed=Math.round(performance.now()-start)
+ assert.equal(queue.totalGroups,total)
+ assert.equal(queue.nextOffset,12)
+ assert.equal(queue.proposals.length,12)
+ assert.equal(queue.proposals[0].related,undefined)
+ assert.equal(Object.values(queue.otherGroups).reduce((x,y)=>x+y,0),total-12)
+ assert.equal(queue.last7.events,total)
+ const bytes=Buffer.byteLength(JSON.stringify(queue))
+ assert.ok(bytes<8000)
+ sizes.push(bytes)
+ const items=learning.report(data,{subject})
+ assert.equal(items.points.length,4)
+ assert.ok(Buffer.byteLength(JSON.stringify(items))<10000)
+ const full=learning.digest(view,subject,1,{offset:total-1,full:true})
+ assert.equal(full.proposals[0].recent.length,1)
+ assert.equal(full.nextOffset,undefined)
+ console.log('合成档案',total,'个有证据目标，默认摘要',bytes,'字节，内存 SQLite 读取、回放和候选筛选',elapsed,'毫秒。')
+ }
+ assert.ok(sizes[1]<=sizes[0]+100)
+}finally{sqlite.close()}
