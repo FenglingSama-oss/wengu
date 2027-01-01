@@ -93,7 +93,7 @@ export function createFrameworkEditor(catalog) {
       impact.push('移除该科目录及关联。个人记录不变。')
       return null
     }
-    if(!d&&action==='add_chapter')d={chapters:[]}
+    if(!d&&action==='add_chapter')d={chapters:[],graph:null}
     if(!d)throw Error('此科还没有框架，请先用 add_chapter 添加章节')
     if(action.endsWith('_chapter')){
       const title=required(op,'chapter'),dest=newName||title
@@ -208,7 +208,7 @@ export function createFrameworkEditor(catalog) {
     return r.results[0]||null
   }
   function decode(s,row){
-    return !row||row.snapshot==='base'?catalog.original(s):JSON.parse(row.snapshot)
+    return !row||row.snapshot==='base'?catalog.original(s):catalog.upgrade(s,JSON.parse(row.snapshot))
   }
   async function latest(db,owner,columns) {
     // One consistent read. The owner and the revision are part of every join key.
@@ -253,16 +253,16 @@ export function createFrameworkEditor(catalog) {
     return {...out,revision,configured}
   }
 
-  async function edit(db,owner,a){
+  async function edit(db,owner,a,imported){
     const {subject,expectedRevision,restoreRevision,preview=false}=a
     if(!clean(subject)||subject.startsWith("高中")||['__proto__','prototype','constructor'].includes(subject))throw Error('请核对学科名')
     const changes=a.changes?.map(prepare)
-    if((restoreRevision!==undefined)===!!changes||changes?.length===0)throw Error('请提供非空 changes 或 restoreRevision，二选一')
+    if([restoreRevision!==undefined,!!changes,!!imported].filter(Boolean).length!==1||changes?.length===0)throw Error('请提供非空 changes 或 restoreRevision，二选一')
     if(changes?.length>1&&changes.some(c=>c.action==='remove_subject'))throw Error('删除整科需单独操作')
     if(restoreRevision!==undefined&&restoreRevision>=expectedRevision)throw Error('请指定较早的版本')
-    const signature=JSON.stringify({changes,restoreRevision},(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?
+    const signature=JSON.stringify({changes,restoreRevision,imported},(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?
       Object.fromEntries(Object.entries(v).sort(([x],[y])=>x.localeCompare(y))):v)
-    if(new TextEncoder().encode(signature).length>100000)throw Error('单次改动过长，请分批提交')
+    if(new TextEncoder().encode(signature).length>(imported?610000:100000))throw Error('单次改动过长，请分批提交')
     const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(signature))
     const tag=Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join('')
     function retry(row){
@@ -276,7 +276,11 @@ export function createFrameworkEditor(catalog) {
     const prev=decode(subject,row)
     const impact=[]
     let next,summary,snapshot
-    if(restoreRevision!==undefined){
+    if(imported){
+      next=imported
+      snapshot=JSON.stringify(next)
+      summary='导入框架包 · '+subject
+    }else if(restoreRevision!==undefined){
       const target=await current(db,owner,subject,restoreRevision)
       next=decode(subject,target)
       snapshot=target?.snapshot||'base'
@@ -303,5 +307,9 @@ export function createFrameworkEditor(catalog) {
     return {...receipt,saved:true,revision:revision+1,previousRevision:revision,
       note:'框架已更新，未变更个人记录或复习日期。撤销时恢复 previousRevision。'}
   }
-  return {fields,read,edit,overrides,resolve}
+  async function inspect(db,owner,subject){
+    const row=await current(db,owner,subject)
+    return {revision:row?.revision||0,data:decode(subject,row)}
+  }
+  return {fields,read,edit,overrides,resolve,inspect}
 }

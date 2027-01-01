@@ -62,9 +62,36 @@ h1{font-size:32px;letter-spacing:.04em;line-height:1.35}.subtitle{color:var(--mu
 @media(max-width:740px){.switcher{gap:0;justify-content:space-between}.switcher button{font-size:14px;padding:8px 0}
 #chapter{width:100%;flex-basis:100%}.tools{gap:8px}.searchbox{flex-basis:120px}.searchbox input{min-width:0}
 #caption{margin:9px 0 13px}.wrap{max-width:100%}.tabs{justify-content:space-between}.tabs button{padding:7px min(2.7vw,12px)}}
+#packPanel{border:none;border-radius:18px;width:min(510px,94vw);max-height:88dvh;margin:auto;padding:clamp(16px,4vw,28px);color:var(--ink);overflow-wrap:anywhere;box-shadow:0 16px 64px #102e3930}
+#packPanel::backdrop{background:#102e3959}
+.packHead,.packRow,.packButtons{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.packHead,.packRow{justify-content:space-between}
+.packHead h2{font-size:21px;margin:0}.packHelp,#packNote{font-size:14px;line-height:1.7;color:var(--muted);margin:12px 0}
+#packNote{color:var(--green)}#packNote.problem{color:#923519}#packNote:empty{margin:0}
+#packList{margin:18px 0;border-top:1px solid var(--rule)}.packRow{padding:13px 0;border-bottom:1px solid var(--rule)}
+.packRow small{display:block;color:var(--muted);margin-top:3px}
+#packPanel .action{font-size:14px;padding:8px 11px}
+#packPanel .primary{background:var(--green);color:white}
+#packPanel[aria-busy=true] button{opacity:.6;pointer-events:none}
+#packSubject{max-width:70%}#packSummary{margin-top:20px}
+@media(max-width:380px){header .links{gap:5px}header .action{font-size:12px;padding:6px}#refresh svg{display:none}}
 </style></head><body>
 <header><div class="wrap"><div class="brand"><svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#0b655a"/><path d="M8 10q5-2 10 2 5-4 10-2v16q-5-2-10 2-5-4-10-2z" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/><path d="M18 12v16" stroke="#fff" stroke-width="1.6"/><circle cx="25" cy="10" r="4.5" fill="#a6edbe" stroke="#0b655a" stroke-width="1.6"/></svg>温故</div>
-<div class="links"><a id="home" hidden href="/learning">打开在线档案</a><button class="action" id="refresh"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6v5h-5M4 18v-5h5M20 11a8 8 0 0 0-15-3M4 13a8 8 0 0 0 15 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>刷新记录</button></div></div></header>
+<div class="links"><button class="action" id="packs" hidden>框架包</button><a id="home" hidden href="/learning">打开在线档案</a><button class="action" id="refresh"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6v5h-5M4 18v-5h5M20 11a8 8 0 0 0-15-3M4 13a8 8 0 0 0 15 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>刷新记录</button></div></div></header>
+<dialog id="packPanel" aria-labelledby="packTitle">
+<div class="packHead"><h2 id="packTitle">框架包</h2><form method="dialog"><button class="action">关闭</button></form></div>
+<div id="packMain">
+<p class="packHelp">按学科管理知识目录。导出只包含框架内容，不含学习记录。卸载后可以撤销。</p>
+<div id="packList"></div>
+<input id="packFile" hidden type="file" accept=".json,application/json">
+<button class="action primary" id="packUpload">导入框架包</button>
+<p class="packHelp">支持温故单科 JSON 和旧版 framework.json</p>
+<div id="packPick" hidden><select id="packSubject" aria-label="选择要导入的学科"></select> <button class="action" id="packPreview">预览</button></div>
+</div>
+<div id="packConfirm" hidden><h3 id="packSummary"></h3><p class="packHelp" id="packImpact"></p>
+<div class="packButtons"><button class="action primary" id="packApply"></button><button class="action" id="packCancel">取消</button></div></div>
+<p id="packNote" role="status"></p>
+</dialog>
 <main class="wrap">
 <section class="intro"><div><h1>知识与能力</h1><p class="subtitle" id="overview">正在读取个人学习记录…</p></div><div class="records">
 <p><b id="nk">—</b>知识点</p><p><b id="na">—</b>具体能力</p><p><b id="ne">—</b>有表现记录</p></div></section>
@@ -468,6 +495,109 @@ async function load(sync=false){
 $('find').oninput=()=>{if(section!=='知识网络')mode='全部';reset()};$('kind').onchange=reset
 $('chapter').onchange=reset
 small.addEventListener('change',()=>{open=false;render()})
+const panel=$('packPanel'),packList=$('packList'),packNote=$('packNote')
+let packRows=[],pending=null,filesBySubject=null
+const message=(s,error=false)=>{packNote.textContent=s;packNote.classList.toggle('problem',error)}
+async function packCall(body){
+ const res=await fetch('/learning/packages',{method:'POST',headers:{'Content-Type':'application/json','X-Wengu-Pack':'1'},body:JSON.stringify(body)})
+ const result=await res.json()
+ if(!res.ok)throw Error(result.error||'请刷新后重试')
+ return result
+}
+function packButton(label,fn){
+ const b=element('button',label,'action')
+ b.onclick=()=>work(fn)
+ return b
+}
+async function work(fn){
+ if(panel.getAttribute('aria-busy')==='true')return
+ panel.setAttribute('aria-busy','true')
+ try{await fn()}catch(err){message(err.message||'操作失败，请重试',true)}
+ finally{panel.removeAttribute('aria-busy')}
+}
+function resetPacks(){
+ pending=null;filesBySubject=null
+ $('packConfirm').hidden=true;$('packPick').hidden=true
+ $('packFile').value=''
+ $('packMain').hidden=false
+ message('')
+}
+async function displayPacks(note=''){
+ resetPacks()
+ packList.replaceChildren()
+ message('正在读取目录…')
+ const {subjects}=await packCall({action:'list'})
+ packRows=subjects
+ for(const row of subjects){
+   const {subject:s,configured,preset,revision}=row
+   const line=element('div',null,'packRow'),title=element('div'),buttons=element('div',null,'packButtons')
+   title.append(element('strong',s),element('small',(configured?'已启用':'未启用')+' · '+(revision?'版本 '+revision:preset?'预设':'自定义')))
+   if(configured)buttons.append(packButton('导出',async()=>{
+     const file=await packCall({action:'export',subject:s})
+     const link=element('a')
+     link.href=URL.createObjectURL(new Blob([JSON.stringify(file,null,2)],{type:'application/json'}))
+     link.download='温故-'+s+'.json'
+     link.click()
+     setTimeout(()=>URL.revokeObjectURL(link.href),60000)
+     message('已生成「'+s+'」框架包。分享前请核对自填文字。')
+   }))
+   if(revision)buttons.append(packButton('撤销',()=>stage('undo',s)))
+   if(configured)buttons.append(packButton('卸载',()=>stage('remove',s)))
+   else if(preset)buttons.append(packButton('安装',()=>stage('install',s)))
+   line.append(title,buttons);packList.append(line)
+ }
+ message(note)
+}
+async function stage(action,s,file){
+ const row=packRows.find(r=>r.subject===s)
+ const request={action,subject:s,revision:row?.revision||0,file}
+ const result=await packCall({...request,preview:true})
+ if(!result.changed){message('内容与当前版本相同，无需更新。');return}
+ const label={import:row?.configured?'替换':'导入',install:'安装',remove:'卸载',undo:'撤销上次修改'}[action]
+ const prior=result.before?'当前有 '+result.before.chapters+' 章。':'当前未启用。'
+ const after=result.configured?'操作后有 '+result.chapters+' 章、'+result.items+' 个重点（含拓展）。':'操作后将停用本学科框架。'
+ pending=request
+ $('packMain').hidden=true;$('packPick').hidden=true;$('packConfirm').hidden=false
+ $('packSummary').textContent=label+' · '+s
+ $('packImpact').textContent=prior+after+' 只影响这门学科的框架，已有作答与复习日期保留。'
+ $('packApply').textContent='确认'+label
+ message('')
+ $('packCancel').focus()
+}
+$('packs').onclick=()=>{panel.showModal();work(()=>displayPacks())}
+$('packCancel').onclick=resetPacks
+$('packApply').onclick=()=>work(async()=>{
+ if(!pending)return
+ const saved=await packCall({...pending,preview:false})
+ if(!saved.saved)throw Error('未更改框架，请刷新后重试')
+ await displayPacks('「'+saved.subject+'」已更新到版本 '+saved.revision+'。')
+ await load()
+})
+$('packUpload').onclick=()=>{$('packFile').value='';$('packFile').click()}
+$('packFile').onchange=()=>work(async()=>{
+ const file=$('packFile').files[0]
+ if(!file)return
+ resetPacks()
+ if(file.size>1600000)throw Error('文件过大，请按学科拆分。')
+ let obj
+ try{obj=JSON.parse(await file.text())}catch{throw Error('无法读取，请选用 JSON 格式的框架包。')}
+ if(!obj||typeof obj!=='object'||Array.isArray(obj))throw Error('请选用有效的框架包。')
+ if(obj.format==='wengu/1')return stage('import',obj.subject,obj)
+ const names=Object.keys(obj)
+ if(!names.length||names.length>100)throw Error('没有可导入的学科，或学科数量过多。')
+ if(names.length===1)return stage('import',names[0],obj)
+ filesBySubject=obj
+ const pick=$('packSubject')
+ pick.replaceChildren(...names.map(n=>new Option(n,n)))
+ $('packPick').hidden=false
+ message('旧版文件包含多个学科，请逐科预览和导入。')
+})
+$('packPreview').onclick=()=>work(()=>{
+ const s=$('packSubject').value
+ return stage('import',s,{[s]:filesBySubject[s]})
+})
+
+$('packs').hidden=!!offline
 $('refresh').onclick=()=>load(true)
 if(offline){$('refresh').hidden=true;$('home').hidden=true;show(offline)}
 else load()

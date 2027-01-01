@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>温故 · 框架编辑器</title>
+<style>
+:root{color-scheme:light;--ink:#162f31;--green:#14695b;--muted:#536e6a;--line:#d8e3df;--leaf:#e6f4ee}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:#f3f7f5;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif}
+main,header>div{width:min(1152px,94vw);margin:auto}
+header{background:#fff;border-bottom:1px solid var(--line)}
+header>div,.bar,.row,.buttons,.stats,.brand,.toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header>div,.bar,.row,.stats{justify-content:space-between}
+header>div{padding:15px 0}
+.brand{font-size:19px;font-weight:650;letter-spacing:.04em}
+.brand svg{height:34px;width:34px}
+small,.hint,p{font-size:14px;color:var(--muted);margin:0}
+button,input,textarea{font:inherit;color:inherit;max-width:100%;border:1px solid #becfc9;background:#fff;border-radius:9px}
+input,textarea{padding:8px 11px;width:100%;font-weight:400}
+textarea{resize:vertical;display:block}
+button{cursor:pointer;padding:7px 14px;font-weight:550;color:var(--green)}
+button:hover:not(:disabled){background:var(--leaf)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #6dbfaa;outline-offset:2px}
+.primary{background:var(--green);border-color:var(--green);color:white}
+.primary:hover:not(:disabled){background:#0d5347}
+h1{font-size:clamp(25px,4vw,32px);letter-spacing:.03em;margin:0 0 4px}
+h2,h3{margin:0;font-size:18px}
+h3{font-size:16px}
+.bar{margin:26px 0 17px}
+#note{color:var(--green);overflow-wrap:anywhere}
+#note.error,.remove{color:#a43e2c}
+.grid{display:grid;grid-template-columns:minmax(320px,5fr) minmax(360px,7fr);gap:20px;align-items:start}
+section{border:1px solid var(--line);border-radius:16px;background:white;box-shadow:0 4px 16px #18342c05;min-width:0;overflow-wrap:anywhere}
+form,.stats{padding:20px 22px}
+.stats{border-bottom:1px solid var(--line)}
+label{display:block;font-weight:600;font-size:14px}
+label small{font-weight:400;font-size:13px}
+label>input,label>textarea{margin-top:5px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+form{display:grid;gap:14px}
+form .buttons{margin-top:3px}
+summary{cursor:pointer;color:var(--green);font-size:14px}details label{margin-top:12px}
+#tree{max-height:66vh;overflow:auto;scrollbar-color:#b4c9bf transparent}
+#tree .group{padding:14px 20px 18px;border-bottom:1px solid var(--line)}
+#tree .group:last-child{border:0}
+.group>.row{padding:6px 10px;background:var(--leaf);border-radius:8px;color:#105e51}
+.unit{margin:12px 2px 3px;font-size:14px;color:var(--muted);font-weight:600}
+.entry{padding:9px 0;gap:5px;border-top:1px solid #e8eeeb}
+.entry>div:first-child{flex:1;min-width:min(145px,100%)}
+.entry small{display:block;font-size:13px}
+#tree button{font-size:13px;padding:4px 7px;background:transparent;border-color:transparent}
+#tree button:hover{border-color:currentColor}
+.empty{padding:54px 30px;text-align:center}
+.empty h3{font-size:19px;margin:12px auto 6px}
+.empty svg{width:86px}
+footer{margin:22px 3px 32px;line-height:1.8}
+code{color:#305653}
+[hidden]{display:none!important}
+@media(max-width:780px){.grid{grid-template-columns:1fr;gap:14px}header>div{padding:11px 0}.toolbar{gap:6px}.toolbar button{padding:7px 10px;font-size:14px}.bar{margin:14px 0}form,.stats{padding:16px}#tree{max-height:none}.empty{padding:24px 15px}}
+@media(max-width:430px){.pair{grid-template-columns:1fr}.toolbar{width:100%}.toolbar .primary{margin-left:auto}}
+</style>
+</head>
+<body>
+<header><div>
+<div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#0b655a"/><path d="M8 10q5-2 10 2 5-4 10-2v16q-5-2-10 2-5-4-10-2z M18 12v16" stroke="white" stroke-width="1.8" fill="none"/><circle cx="25" cy="10" r="4" fill="#a6edbe"/></svg>温故 <small>离线工具</small></div>
+<div class="toolbar">
+<button id="undo" disabled>撤销</button><input id="file" type="file" accept="application/json,.json" hidden>
+<button id="load">打开文件</button><button class="primary" id="save">导出框架</button>
+</div></div></header>
+<main>
+<div class="bar"><div><h1>框架编辑器</h1><p>按学科和章节整理练习重点。所有编辑只在当前页面进行，关闭前请导出。</p></div>
+<div id="note" role="status" aria-live="polite"></div></div>
+<div class="grid">
+<section>
+<div class="stats"><h2 id="title">添加练习重点</h2><small>前三项必填</small></div>
+<form id="form" autocomplete="off">
+<div class="pair">
+<label>学科<input id="subject" list="subjects" maxlength="36" required placeholder="输入或选择学科"></label>
+<label>章节<input id="chapter" list="chapters" maxlength="100" required placeholder="输入或选择章节"></label>
+</div>
+<datalist id="subjects"></datalist><datalist id="chapters"></datalist>
+<label>练习重点<input id="name" required maxlength="80" placeholder="希望能独立完成什么？"></label>
+<label>练习思路<textarea id="body" rows="3" placeholder="写下练习情境、关键步骤或判断标准"></textarea></label>
+<details id="options"><summary>更多设置 · 主题、前置知识和检索标签</summary>
+<label>所属主题 <small>留空时沿用章名</small><input id="under" maxlength="80"></label>
+<label>前置知识 <small>每行一项</small><textarea id="base" rows="2"></textarea></label>
+<label>检索标签 <small>每行一项</small><textarea id="tags" rows="2"></textarea></label>
+</details>
+<div class="buttons"><button id="submit" type="submit" class="primary">添加到目录</button><button type="button" id="cancel">重置表单</button></div>
+</form>
+</section>
+<section>
+<div class="stats"><h2>框架目录</h2><small id="counts"></small></div>
+<div id="tree">
+<div id="empty" class="empty"><svg viewBox="0 0 100 68" aria-hidden="true"><path d="M18 12h32l8 9h25v37H18z" fill="#dbede6" stroke="#73a899" stroke-width="2"/><path d="M26 26h48v29H26z" fill="#fff" stroke="#73a899"/><path d="M35 34h27M35 41h20" stroke="#317664" stroke-width="2"/><path d="M13 43h74l-6 17H19z" fill="#97d3b9" stroke="#317664" stroke-width="1.5"/></svg>
+<h3>从一个重点开始</h3><p>添加首项时自动创建学科和章节。<br>也可以打开之前导出的 framework.json。</p></div>
+</div>
+</section>
+</div>
+<footer><p>导出草稿后，在温故在线档案打开「框架包」，选择「导入框架包」，逐科预览后确认。此编辑器只处理旧版草稿，完整的单科包请直接导入在线档案。</p>
+<p>这里仅编辑通用框架，不连接档案库。请勿填入身份信息、真实作答或访问凭据。</p></footer>
+</main>
+<script>
+'use strict'
+const $=id=>document.getElementById(id)
+const form=$('form'), empty=$('empty'), historyStack=[]
+let data={}, editing=null, dirty=false, draft=false
+function note(message,error=false){
+  $('note').classList.toggle('error',error)
+  $('note').textContent=message
+  if(error)$('note').scrollIntoView({block:'nearest'})
+}
+const key=s=>s.normalize('NFKC').toLowerCase().replace(/−/g,'-').replace(/[\s、，,。·“”]/g,'')
+const obj=x=>x&&typeof x==='object'&&!Array.isArray(x)
+const nameOf=i=>typeof i==='string'?i:i.name
+function check(d){
+  if(!obj(d))throw Error('文件最外层应为按学科命名的对象。')
+  function basic(item,fields){
+    if(obj(item)&&Object.keys(item).some(k=>!fields.includes(k)))
+      throw Error('此文件含扩展字段。请直接编辑 JSON，避免丢失扩展信息。')
+  }
+  const valid=(s,n)=>typeof s==='string'&&s.trim()&&s.length<=n&&!s.includes('\0')
+  for(const [s,c] of Object.entries(d)){
+    if(!valid(s,36)||s.trim().replace(/\s+/g,' ')!==s||/data:|https?:\/\/|base64,/i.test(s))throw Error('请检查学科名称。')
+    basic(c,['chapters'])
+    if(!Array.isArray(c?.chapters)||!c.chapters.length)throw Error(s+' 需要至少一个章节。')
+    const names=new Set(),titles=new Set()
+    for(const ch of c.chapters){
+      basic(ch,['title','items'])
+      if(!valid(ch?.title,100)||!key(ch.title)||!Array.isArray(ch.items)||!ch.items.length)throw Error(s+' 需要章名和练习重点。')
+      if(titles.has(key(ch.title)))throw Error('请使用相同的章名，或更换一个名称。')
+      titles.add(key(ch.title))
+      for(const row of ch.items){
+        const item=typeof row==='string'?{name:row}:row
+        basic(item,['name','body','under','base','tags'])
+        if(!valid(item?.name,80)||!key(item.name)||/^(知识点?|能力)\s*[·：:]/.test(item.name))throw Error('请直接填写练习重点名称，最多 80 字。')
+        if(names.has(key(item.name)))throw Error('同科已存在该重点，请编辑原条目或换名。')
+        names.add(key(item.name))
+        if(item.body!==undefined&&!valid(item.body,Infinity)||item.under!==undefined&&!valid(item.under,80))throw Error('请核对练习思路和主题。')
+        for(const f of ['base','tags'])if(item[f]!==undefined&&(!Array.isArray(item[f])||item[f].some(t=>!valid(t,f==='base'?80:100))))throw Error('前置知识每项最多 80 字，标签每项最多 100 字。')
+      }
+    }
+  }
+}
+function el(tag,text,cls){
+  const node=document.createElement(tag)
+  if(text!==null)node.textContent=text
+  if(cls)node.className=cls
+  return node
+}
+function action(label,handler,cls){
+  const b=el('button',label,cls)
+  b.type='button'
+  b.onclick=handler
+  return b
+}
+function listChapters(){
+  const s=$('subject').value.trim()
+  const chapters=Object.hasOwn(data,s)?data[s].chapters:[]
+  $('chapters').replaceChildren(...chapters.map(c=>new Option(c.title,c.title)))
+}
+function discard(){return !draft||confirm('放弃表单中还没保存的内容？')}
+function reset(keep=false){
+  const s=$('subject').value,c=$('chapter').value
+  form.reset()
+  if(keep){$('subject').value=s;$('chapter').value=c}
+  editing=null;draft=false
+  $('title').textContent='添加练习重点'
+  $('submit').textContent='添加到目录'
+  $('cancel').textContent='重置表单'
+  listChapters()
+}
+function edit(s,c,i){
+  if(!discard())return
+  reset()
+  editing={s,c,i}
+  const ch=data[s].chapters[c],a=ch.items[i],item=typeof a==='string'?{name:a}:a
+  $('subject').value=s;listChapters();$('chapter').value=ch.title
+  for(const f of ['name','body','under'])$(f).value=item[f]||''
+  for(const f of ['base','tags'])$(f).value=(item[f]||[]).join('\n')
+  $('title').textContent='编辑练习重点'
+  $('submit').textContent='保存修改'
+  $('cancel').textContent='取消编辑'
+  $('options').open=!!(item.under||item.base?.length||item.tags?.length)
+  $('name').focus()
+}
+function drop(d,{s,c,i}){
+  const course=d[s]
+  if(c!==undefined){
+    const ch=course.chapters[c]
+    if(i!==undefined)ch.items.splice(i,1)
+    if(i===undefined||ch.items.length===0)course.chapters.splice(c,1)
+  }
+  if(c===undefined||course.chapters.length===0)delete d[s]
+}
+function remove(selection){
+  if(!discard())return
+  const next=structuredClone(data)
+  drop(next,selection)
+  apply(next,'已从目录移除，可撤销。')
+}
+function render(){
+  $('undo').disabled=!historyStack.length
+  const tree=$('tree'),subjects=Object.keys(data)
+  $('subjects').replaceChildren(...subjects.map(s=>new Option(s,s)))
+  listChapters()
+  let chapters=0,items=0
+  tree.replaceChildren()
+  if(!subjects.length)tree.append(empty)
+  for(const s of subjects){
+    const group=el('div',null,'group'),head=el('div',null,'row')
+    head.append(el('h3',s),action('移除学科',()=>remove({s}),'remove'))
+    group.append(head)
+    data[s].chapters.forEach((ch,c)=>{
+      chapters++
+      const unit=el('div',null,'unit row')
+      unit.append(el('span',ch.title),action('移除章节',()=>remove({s,c}),'remove'))
+      group.append(unit)
+      ch.items.forEach((item,i)=>{
+        items++
+        const row=el('div',null,'entry row'),info=el('div',null),buttons=el('div',null,'buttons')
+        info.append(el('strong',nameOf(item)))
+        if(item.body)info.append(el('small',item.body))
+        buttons.append(action('编辑',()=>edit(s,c,i)),action('移除',()=>remove({s,c,i}),'remove'))
+        row.append(info,buttons);group.append(row)
+      })
+    })
+    tree.append(group)
+  }
+  $('counts').textContent=subjects.length+' 门学科 · '+chapters+' 章 · '+items+' 个重点'
+}
+function apply(next,message,keep=false){
+  check(next)
+  historyStack.push(data)
+  if(historyStack.length>20)historyStack.shift()
+  data=next;dirty=true
+  reset(keep);render();note(message)
+}
+function lines(f){return [...new Set($(f).value.split(/\r?\n/).map(t=>t.trim()).filter(Boolean))]}
+form.oninput=()=>{draft=true}
+$('subject').oninput=listChapters
+$('cancel').onclick=()=>{if(discard()){reset();note('表单已重置。')}}
+form.onsubmit=ev=>{
+  ev.preventDefault()
+  try{
+    const s=$('subject').value.trim().replace(/\s+/g,' '),title=$('chapter').value.trim()
+    const next=structuredClone(data)
+    const previous=editing&&next[editing.s].chapters[editing.c]
+    const old=previous&&previous.items[editing.i]
+    const item=obj(old)?{...old}:{}
+    item.name=$('name').value.trim()
+    for(const f of ['body','under','base','tags']){
+      const value=f==='base'||f==='tags'?lines(f):$(f).value.trim()
+      if(value.length)item[f]=value
+      else delete item[f]
+    }
+    if(editing&&editing.s===s&&previous.title===title)previous.items[editing.i]=item
+    else{
+      if(editing)drop(next,editing)
+      if(!Object.hasOwn(next,s))Object.defineProperty(next,s,{value:{chapters:[]},enumerable:true,configurable:true,writable:true})
+      const chapters=next[s].chapters
+      let ch=chapters.find(c=>c.title===title)
+      if(!ch){ch={title,items:[]};chapters.push(ch)}
+      ch.items.push(item)
+    }
+    apply(next,'已保存到当前目录，导出后可保留。',true)
+    $('name').focus()
+  }catch(e){note(e.message,true)}
+}
+$('undo').onclick=()=>{
+  if(!historyStack.length||!discard())return
+  data=historyStack.pop();dirty=true
+  reset();render();note('已撤销上次目录变更。')
+}
+$('load').onclick=()=>$('file').click()
+$('file').onchange=async()=>{
+  const file=$('file').files[0]
+  $('file').value=''
+  if(!file||!discard())return
+  try{
+    const next=JSON.parse((await file.text()).replace(/^\uFEFF/,''))
+    check(next)
+    if(Object.keys(data).length&&!confirm('用文件内容替换当前目录？可以撤销。'))return
+    apply(next,'已打开文件。原文件不会自动改动。')
+    dirty=false
+  }catch(e){note('打开失败。'+e.message,true)}
+}
+$('save').onclick=()=>{
+  if(draft){note('请先保存表单内容或重置表单。',true);return}
+  const link=document.createElement('a')
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)+'\n'],{type:'application/json'}))
+  link.download='framework.json';link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+  dirty=false;note('请在温故的「框架包」中导入下载的 framework.json。')
+}
+window.onbeforeunload=e=>{if(dirty||draft){e.preventDefault();e.returnValue=''}}
+render()
+</script>
+</body>
+</html>

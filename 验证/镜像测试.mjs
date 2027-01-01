@@ -34,6 +34,7 @@ function check(label,fn){fn();passed++;console.log('✓ '+label)}
 try {
  mkdirSync(bin)
  for(const name of ['engine','catalog','page'])copyFileSync(join(site,'worker/learning',name+'.js'),join(bin,name+'.mjs'))
+ ;(await import('node:fs')).cpSync(join(site,'worker/learning/packs'),join(bin,'packs'),{recursive:true})
  for(const file of ['curricula.mjs','framework.mjs'])copyFileSync(join(site,'worker/learning',file),join(bin,file))
  copyFileSync(join(site,'drizzle/0000_learning.sql'),join(bin,'schema.sql'))
  copyFileSync(join(site,'local','mirror.mjs'),join(bin,'mirror.mjs'))

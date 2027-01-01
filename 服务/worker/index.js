@@ -1,4 +1,5 @@
 import { catalog } from './learning/catalog.js'
+import { createPackageService } from './learning/packages.js'
 import { createFrameworkEditor } from './learning/edit.js'
 import { createLearning } from './learning/engine.js'
 import { learningPage } from './learning/page.js'
@@ -8,6 +9,7 @@ import { createReviewService } from './review/service.js'
 import { createActivity } from './review/activity.js'
 import { studySummary } from './review/summary.js'
 const editor=createFrameworkEditor(catalog)
+const packages=createPackageService(catalog,editor)
 const activity=createActivity()
 const learning=createLearning(catalog)
 // The routine path deliberately does not build the archive's display graph.
@@ -78,7 +80,7 @@ const attemptKey={...str,maxLength:120,description:'同次重发沿用原学习�
 const tools=[
  ['study_summary','周报传 completeWeek=true 比较北京上两个完整周。省略时含今天，按最近七天滚动统计。',{subject:str,completeWeek:{...bool,description:'按北京原学习日，周日至周六，排除本周。'},...pageFields}],
  ['review_queue','温故按科获取已学范围 progress 和复习候选。即使无错题也可自主出题。在学只用已接触部分。需要梳理重难点时可另查 study_framework。按需用 nextOffset 续查。',{subject:str,...pageFields}],
- ['study_framework','省略 subject 列学科。按需查本人当前知识框架和 revision。编辑前查该科，可加 forEdit 和关键词查原名及字段。无关键词看目录，可按章节、基础或练习重点查。四科支持册次，物化可查“学生必做实验”，化学和生物可查“跨章重点”。生物可查“一轮目录”“一轮第8章”“实验专题”，拔高拓展按需查。按 nextOffset 续查。辅助集中出题和归纳，结合已学范围自主命题。目录不表示已学或到期。',{subject:{...str,maxLength:36},forEdit:{...bool,description:'编辑前展开内容及标签。'},history:{...bool,description:'仅查该科历次修改摘要，最新在前。'},keyword:{...str,maxLength:100},limit:{...num,minimum:1,maximum:12},offset,full:{...bool,description:'需要练习内容、基础和跨章联系时展开。'},includePersonal:{...bool,description:'仅按本人明确要求核对个人重点时使用，需提供关键词。'}},[]],
+ ['study_framework','省略 subject 列学科。按需查本人当前知识框架和 revision。编辑前查该科，可加 forEdit 和关键词查原名及字段。无关键词看目录，可按章节、基础或练习重点查。四科支持册次，物化可查“学生必做实验”，化学和生物可查“跨章重点”。生物可查“一轮目录”“一轮第8章”“实验专题”，拔高拓展按需查。按 nextOffset 续查。在在线档案的“框架包”中可以分科导入、导出、安装和卸载。辅助集中出题和归纳，结合已学范围自主命题。目录不表示已学或到期。',{subject:{...str,maxLength:36},forEdit:{...bool,description:'编辑前展开内容及标签。'},history:{...bool,description:'仅查该科历次修改摘要，最新在前。'},keyword:{...str,maxLength:100},limit:{...num,minimum:1,maximum:12},offset,full:{...bool,description:'需要练习内容、基础和跨章联系时展开。'},includePersonal:{...bool,description:'仅按本人明确要求核对个人重点时使用，需提供关键词。'}},[]],
  ['edit_framework','仅当本人明确要求修改温故知识框架时使用。学习记录、个人重点、出题或普通答疑不用此工具。先用 study_framework 核对学科、原名及版本，将 revision 原样作为 expectedRevision。同科批量增删改章节、重点和跨章联系。新科先加章。只传通用知识，不放身份、原题、个人表现或凭据。删除整科须明确指名，影响不确定时先 preview。撤销用 restoreRevision。改框架不改进度或复习排期。',editor.fields,['subject','expectedRevision']],
  ['get_learning_profile','按需查知识、能力或原学习日区间。仅需更多同类名称时用 subject 和 matchNames，可按 nextOffset 翻页。',{subject:str,matchNames:{type:'array',items:str,maxItems:6},dimension:{...str,enum:['知识点','能力']},keyword:str,observedOnly:bool,fromDay:studiedDay,toDay:studiedDay,...pageFields}],
  ['record_learning_evidence','按要求记关键表现，综合任务可整体记，基础点只记有独立依据的表现。延续同一目标原名，可附所属 topic 和明确进度。不传原题、原图或身份信息。另做或订正时传 newAttempt=true 和实际来源。',{subject:str,context:{...str,maxLength:180},skills:learningFields.skills,sourceType:learningFields.sourceType,studiedOn:studiedDay,attemptKey,newAttempt,distinctFrom,progress},['subject','context','skills','attemptKey']],
@@ -175,6 +177,7 @@ export default {async fetch(req,env){
  }
  if(!uid)return new Response('请登录',{status:401})
  const account=owner(uid)
+ if(path==='/learning/packages')return packages(req,env.DB,account)
  if(path==='/mcp'&&req.method==='POST'){
    let rpc
    try{rpc=await req.json()}catch{return new Response(null,{status:400})}
@@ -205,7 +208,7 @@ async function handleRpc({id,method,params},env,account,sandbox){
    key==='status'&&['迁移','稳定'].includes(value)?'独立':value
  const reply=(x,isError=false)=>ok({isError,content:[{type:'text',text:JSON.stringify(x,projectField)}]})
  if(method==='server/discover')return ok({supportedVersions:['2026-07-28'],capabilities:{tools:{}}})
- if(method==='initialize')return ok({protocolVersion:params?.protocolVersion,capabilities:{tools:{}},serverInfo:{name:'wengu',title:'温故',version:'9.0.0'}})
+ if(method==='initialize')return ok({protocolVersion:params?.protocolVersion,capabilities:{tools:{}},serverInfo:{name:'wengu',title:'温故',version:'10.0.0'}})
  if(typeof method==='string'&&method.startsWith('notifications/'))return new Response(null,{status:202})
  if(method==='tools/list')return ok({tools})
  if(method!=='tools/call')return json({id,jsonrpc:'2.0',error:{code:-32601,message:'Unknown method'}})

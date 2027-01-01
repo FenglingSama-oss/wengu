@@ -14,6 +14,7 @@ const {env,sqlite}=sandbox(),model=createLearning(catalog)
 try{
  mkdirSync(bin,{recursive:true});mkdirSync(dir,{recursive:true})
  copyFileSync(join(root,'同步','wengu.cjs'),join(bin,'wengu.cjs'))
+ ;(await import('node:fs')).cpSync(join(root,'服务','worker','learning','packs'),join(dir,'packs'),{recursive:true})
  for(const file of ['curricula.mjs','framework.mjs'])copyFileSync(join(root,'服务','worker','learning',file),join(dir,file))
  for(const name of ['engine','catalog','page','mirror','schema']){
   const source=name==='schema'?'drizzle/0000_learning.sql':name==='mirror'?'local/mirror.mjs':'worker/learning/'+name+'.js'
