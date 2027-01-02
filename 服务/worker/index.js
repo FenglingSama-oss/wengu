@@ -1,6 +1,7 @@
 import { catalog } from './learning/catalog.js'
 import { createPackageService } from './learning/packages.js'
 import { createFrameworkEditor } from './learning/edit.js'
+import { createCorrections } from './learning/corrections.js'
 import { createLearning } from './learning/engine.js'
 import { learningPage } from './learning/page.js'
 import { createNameLookup } from './learning/names.js'
@@ -12,6 +13,7 @@ const editor=createFrameworkEditor(catalog)
 const packages=createPackageService(catalog,editor)
 const activity=createActivity()
 const learning=createLearning(catalog)
+const corrections=createCorrections(learning)
 // The routine path deliberately does not build the archive's display graph.
 const reviewService=createReviewService(createLearning({normalize:catalog.normalize,check:()=>null}),createChapterPlan)
 const nameLookup=createNameLookup(catalog.normalize)
@@ -77,19 +79,27 @@ function validSteps(x){
 const newAttempt={...bool,description:'根据本次对话确认另做一次或订正时才传 true，并用新标识。重发沿用原日期和原标识。'}
 const distinctFrom={type:'array',items:str,description:'仅确认另一次作答后，按本次核对回执传入 ref。'}
 const attemptKey={...str,maxLength:120,description:'同次重发沿用原学习日和原标识。'}
+const eventId={...str,maxLength:1100,description:'原作答 eventId，从 get_learning_profile 的 full 详情原样取得。'}
+const correctionFields={subject:str,eventId,expectedToken:{...str,maxLength:32,description:'用 subject 和 eventId 核对原作答后，原样填入 token。'},
+ reason:{...str,maxLength:120,description:'简记误判或撤销原因，不传原题、图片、身份信息。'},
+ preview:bool,undo:{...bool,description:'仅撤销该次作答最近一次更正，省略 skills。'},
+ skills:{type:'array',maxItems:6,description:'只列误判步骤，沿用完整原名。省略的步骤保持不变。',
+ items:schema({name:str,status:stepFields.status,evidence:{...stepFields.evidence,maxLength:400},
+ first:stepFields.first,unaided:stepFields.unaided,natural:stepFields.natural},['name','status','evidence'])}}
 const tools=[
  ['study_summary','周报传 completeWeek=true 比较北京上两个完整周。省略时含今天，按最近七天滚动统计。',{subject:str,completeWeek:{...bool,description:'按北京原学习日，周日至周六，排除本周。'},...pageFields}],
  ['review_queue','温故按科获取已学范围 progress 和复习候选。即使无错题也可自主出题。在学只用已接触部分。需要梳理重难点时可另查 study_framework。按需用 nextOffset 续查。',{subject:str,...pageFields}],
  ['study_framework','省略 subject 列学科。按需查本人当前知识框架和 revision。编辑前查该科，可加 forEdit 和关键词查原名及字段。无关键词看目录，可按章节、基础或练习重点查。四科支持册次，物化可查“学生必做实验”，化学和生物可查“跨章重点”。生物可查“一轮目录”“一轮第8章”“实验专题”，拔高拓展按需查。按 nextOffset 续查。在在线档案的“框架包”中可以分科导入、导出、安装和卸载。辅助集中出题和归纳，结合已学范围自主命题。目录不表示已学或到期。',{subject:{...str,maxLength:36},forEdit:{...bool,description:'编辑前展开内容及标签。'},history:{...bool,description:'仅查该科历次修改摘要，最新在前。'},keyword:{...str,maxLength:100},limit:{...num,minimum:1,maximum:12},offset,full:{...bool,description:'需要练习内容、基础和跨章联系时展开。'},includePersonal:{...bool,description:'仅按本人明确要求核对个人重点时使用，需提供关键词。'}},[]],
  ['edit_framework','仅当本人明确要求修改温故知识框架时使用。学习记录、个人重点、出题或普通答疑不用此工具。先用 study_framework 核对学科、原名及版本，将 revision 原样作为 expectedRevision。同科批量增删改章节、重点和跨章联系。新科先加章。只传通用知识，不放身份、原题、个人表现或凭据。删除整科须明确指名，影响不确定时先 preview。撤销用 restoreRevision。改框架不改进度或复习排期。',editor.fields,['subject','expectedRevision']],
- ['get_learning_profile','按需查知识、能力或原学习日区间。仅需更多同类名称时用 subject 和 matchNames，可按 nextOffset 翻页。',{subject:str,matchNames:{type:'array',items:str,maxItems:6},dimension:{...str,enum:['知识点','能力']},keyword:str,observedOnly:bool,fromDay:studiedDay,toDay:studiedDay,...pageFields}],
- ['record_learning_evidence','按要求记关键表现，综合任务可整体记，基础点只记有独立依据的表现。延续同一目标原名，可附所属 topic 和明确进度。不传原题、原图或身份信息。另做或订正时传 newAttempt=true 和实际来源。',{subject:str,context:{...str,maxLength:180},skills:learningFields.skills,sourceType:learningFields.sourceType,studiedOn:studiedDay,attemptKey,newAttempt,distinctFrom,progress},['subject','context','skills','attemptKey']],
+ ['get_learning_profile','按需查知识、能力或原学习日区间。按 subject 和 matchNames 查名称。更正前用本次录入回执的 eventId 和 subject 核对步骤与 token。按要求查旧记录时可用 full 找 eventId，历史用 nextOffset 翻页。',{subject:str,eventId,matchNames:{type:'array',items:str,maxItems:6},dimension:{...str,enum:['知识点','能力']},keyword:str,observedOnly:bool,fromDay:studiedDay,toDay:studiedDay,...pageFields}],
+ ['correct_learning_evidence','确认自己把本次按本人指令或定时任务录入的步骤记错时，自动更正该步，无需再问。其他记录仅按本人明确要求更正。先用 get_learning_profile 按学科和 eventId 核对原作答及 token，证据或对应记录不确定就不改。只改误判步骤，不增加次数。保存后回读并主动告知改动和原因。版本变化须重查。按本人要求可 preview 预览或 undo 撤销。学生重做另记。',correctionFields,['subject','eventId','expectedToken','reason']],
+ ['record_learning_evidence','本次录入确认记错时直接用 correct_learning_evidence 更正。按要求记关键表现，综合任务可整体记，基础点只记有独立依据的表现。延续同一目标原名，可附所属 topic 和明确进度。不传原题、原图或身份信息。另做或订正时传 newAttempt=true 和实际来源。',{subject:str,context:{...str,maxLength:180},skills:learningFields.skills,sourceType:learningFields.sourceType,studiedOn:studiedDay,attemptKey,newAttempt,distinctFrom,progress},['subject','context','skills','attemptKey']],
  ['record_study_scope','按要求记录明确进度及个人重点。topic 填所属范围，targets 保留具体要求，按科自动归类，只有同一能力才沿用原名。本人明确要求日后考已接触的重点时加 firstReview=true。仅记进度或方法不排期。实际作答用 record_learning_evidence。',{subject:str,...progressFields,alreadyLearned:bool,
  firstReview:{...bool,description:'仅按明确要求传。true 为具体 targets 约首次复习（学习次日起），false 撤销首次预约。沿用原目标名，可用综合能力短名。已有表现按原间隔。整章、预习和未学不约。'}
  },['subject','topic','sourceType']]
 ].map(([name,description,props,required])=>({name,description,
  inputSchema:schema({...props,...(name.startsWith('record_')?{nameChoices}:{}),testOnly:{...bool,description:'仅隔离联调设 true。'}},required),
- annotations:{readOnlyHint:name!=='edit_framework'&&!name.startsWith('record_'),destructiveHint:name==='edit_framework',openWorldHint:false}}))
+ annotations:{readOnlyHint:!['edit_framework','correct_learning_evidence'].includes(name)&&!name.startsWith('record_'),destructiveHint:['edit_framework','correct_learning_evidence'].includes(name),openWorldHint:false}}))
 const json=x=>Response.json(x,{headers:{'Cache-Control':'no-store'}})
 const norm=x=>String(x||'').trim().replace(/\s+/g,' ')
 const keyText=x=>norm(x).replace(/[！-～]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248)).replace(/−/g,'-').replace(/\$/g,'').replace(/(?<!\d)\s+|\s+(?!\d)/g,'').replace(/[。?]+$/,'')
@@ -208,7 +218,7 @@ async function handleRpc({id,method,params},env,account,sandbox){
    key==='status'&&['迁移','稳定'].includes(value)?'独立':value
  const reply=(x,isError=false)=>ok({isError,content:[{type:'text',text:JSON.stringify(x,projectField)}]})
  if(method==='server/discover')return ok({supportedVersions:['2026-07-28'],capabilities:{tools:{}}})
- if(method==='initialize')return ok({protocolVersion:params?.protocolVersion,capabilities:{tools:{}},serverInfo:{name:'wengu',title:'温故',version:'10.0.0'}})
+ if(method==='initialize')return ok({protocolVersion:params?.protocolVersion,capabilities:{tools:{}},serverInfo:{name:'wengu',title:'温故',version:'10.2.0'}})
  if(typeof method==='string'&&method.startsWith('notifications/'))return new Response(null,{status:202})
  if(method==='tools/list')return ok({tools})
  if(method!=='tools/call')return json({id,jsonrpc:'2.0',error:{code:-32601,message:'Unknown method'}})
@@ -221,6 +231,26 @@ async function handleRpc({id,method,params},env,account,sandbox){
    const isolated=a.testOnly===true||a.sourceType==='系统验证'||/隔离测试题|模拟联调题/.test(JSON.stringify(a))
    if(isolated&&a.sourceType!=='系统验证')delete a.testOnly
    const owner=isolated?sandbox:account
+   // Exact event lookup is read-only. Older clients can carry the id in keyword.
+   if(name==='get_learning_profile'&&(a.eventId||a.keyword?.startsWith('核对作答·'))){
+     if(Object.keys(a).some(k=>!['subject',a.eventId?'eventId':'keyword','offset','testOnly'].includes(k)))throw Error('核对原作答请单独指定学科、eventId 及可选的历史偏移量。')
+     const eventId=a.eventId||a.keyword.slice('核对作答·'.length)
+     const checked=await corrections.inspect(env.DB,owner,{subject:subjectKey(a.subject),eventId,offset:a.offset})
+     if(a.keyword)checked.note='已确认误判且缺少 correct_learning_evidence 时，用 record_learning_evidence 传原 subject、studiedOn、attemptKey、仅误判步骤 skills，以及 context 为“误判更正·预览·原token·原因”。核对后将预览改为保存。不要附进度、来源或新作答标记。'
+     return reply({...checked,isolated})
+   }
+   if(name==='correct_learning_evidence'){
+     return reply({...await corrections.correct(env.DB,owner,{...a,subject:subjectKey(a.subject)}),isolated})
+   }
+   // A cached record schema can send an explicit correction command. Never
+   // fall through to append, name resolution or progress on a malformed edit.
+   if(name==='record_learning_evidence'&&/^误判更正·/.test(norm(a.context))){
+     const cmd=/^误判更正·(预览|保存)·([0-9a-f]{32})·(.+)$/u.exec(norm(a.context))
+     if(!cmd||!a.studiedOn||Object.keys(a).some(k=>!['subject','studiedOn','attemptKey','context','skills','testOnly'].includes(k)))throw Error('请核对误判更正指令、原学习日和标识，不能附带其他操作。')
+     const subject=subjectKey(a.subject),eventId='direct/'+JSON.stringify([subject,a.studiedOn,norm(a.attemptKey)])
+     const edit={subject,eventId,preview:cmd[1]==='预览',expectedToken:cmd[2],reason:cmd[3],skills:a.skills}
+     return reply({...await corrections.correct(env.DB,owner,edit),isolated})
+   }
    if(name==='edit_framework')return reply({...await editor.edit(env.DB,owner,{...a,subject:subjectKey(a.subject)}),isolated})
    // Only read the active framework. Personal records require a separate explicit option.
    const legacy=name==='get_learning_profile'&&/^框架·(.+)$/.exec(norm(a.keyword))

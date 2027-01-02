@@ -4,7 +4,7 @@ const read=path=>readFile(new URL(path,root),'utf8')
 // Only pack the explicit local, dependency-free modules. The deployment accepts one ESM file.
 import {curricula,presets} from '../worker/learning/curricula.mjs'
 let main=await read('worker/index.js')
-for (const [file,symbol] of [['learning/catalog','catalog'],['learning/edit','createFrameworkEditor'],['learning/packages','createPackageService'],['learning/engine','createLearning'],['learning/page','learningPage'],['learning/names','createNameLookup'],['review/chapters','createChapterPlan'],['review/service','createReviewService'],['review/activity','createActivity'],['review/summary','studySummary']]){
+for (const [file,symbol] of [['learning/catalog','catalog'],['learning/edit','createFrameworkEditor'],['learning/packages','createPackageService'],['learning/engine','createLearning'],['learning/corrections','createCorrections'],['learning/page','learningPage'],['learning/names','createNameLookup'],['review/chapters','createChapterPlan'],['review/service','createReviewService'],['review/activity','createActivity'],['review/summary','studySummary']]){
  const decl="import { "+symbol+" } from './"+file+".js'"
  if(!main.includes(decl))throw Error('Missing module '+file)
  let unit=await read('worker/'+file+'.js')

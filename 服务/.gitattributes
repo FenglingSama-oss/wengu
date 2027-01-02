@@ -8,4 +8,5 @@ worker/learning/engine.js text eol=lf
 worker/review/*.js text eol=lf
 drizzle/0002_wengu_activity.sql text eol=lf
 drizzle/0003_framework_versions.sql text eol=lf
+drizzle/0004_evidence_corrections.sql text eol=lf
 worker/index.js text eol=lf

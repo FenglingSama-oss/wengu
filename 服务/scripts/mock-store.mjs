@@ -6,6 +6,7 @@ export function sandbox(){
  sqlite.exec(fs.readFileSync(new URL('../drizzle/0001_name_lookup.sql',import.meta.url),'utf8'))
  sqlite.exec(fs.readFileSync(new URL('../drizzle/0002_wengu_activity.sql',import.meta.url),'utf8'))
  sqlite.exec(fs.readFileSync(new URL('../drizzle/0003_framework_versions.sql',import.meta.url),'utf8'))
+ sqlite.exec(fs.readFileSync(new URL('../drizzle/0004_evidence_corrections.sql',import.meta.url),'utf8'))
  const db={
   prepare(sql){if(sql.includes(';'))throw Error('one statement required')
    return {bind(...args){if(args.length>100||args.some(a=>a===undefined))throw Error('invalid values')

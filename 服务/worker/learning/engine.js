@@ -286,8 +286,8 @@ export function createLearning(catalog){
    const before=JSON.parse(prev.marks_json)
    if(keyed&&today){
      if(!fromQuestion&&prev.origin==='小马')return {saved:false,duplicate:true,id:prev.source_id,seqNo:data.references.find(r=>r.source_id===prev.source_id)?.seq_no,instruction:'已有该次作答，不重复记录。'}
-     if(!fromQuestion&&(before.length!==m.length||!before.every(v=>incoming.get(v.point_id)?.proof===normalized(v.evidence))))
-       return {saved:false,needsReview:true,eventId:prev.event_id,notebookChanged:false,instruction:'同一标识下的证据不同，未新增。仅确有另一次作答才用新标识。'}
+     if(!fromQuestion&&(before.length!==m.length||!before.every(v=>incoming.get(v.point_id)?.proof===normalized(v.evidence)&&asStatus(v.status)===asStatus(incoming.get(v.point_id)?.status))))
+       return {saved:false,needsReview:true,eventId:prev.event_id,notebookChanged:false,instruction:'同次作答的步骤、证据或评价不同，未新增。冲突本身不能证明误判。根据原作答确认本次录入有误时，用 get_learning_profile 核对 eventId 后自动用 correct_learning_evidence 更正，回读后告知。不确定不改。旧会话可按原学科和 keyword=核对作答·原eventId 查询。只有确实又做过才换标识。'}
      return resultFor(prev,false,data)
    }
    const oldLabel=normalized(prev.context_label).slice(0,240)

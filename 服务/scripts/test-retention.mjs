@@ -151,10 +151,11 @@ async function rpc(name,args,fail=false){
 try{
  const listed=(await (await call('mcp',{id:2,method:'tools/list',params:{},jsonrpc:'2.0'})).json()).result.tools
  const writers=listed.filter(t=>t.inputSchema.properties.skills)
- assert.equal(writers.length,1)
+ assert.deepEqual(writers.map(t=>t.name).sort(),['correct_learning_evidence','record_learning_evidence'])
  for(const writer of writers){
    const field=writer.inputSchema.properties.skills
-   assert.match(field.items.properties.pitfall.description,/条件/)
+   if(writer.name==='record_learning_evidence')assert.match(field.items.properties.pitfall.description,/条件/)
+   else assert.equal(field.items.properties.pitfall,undefined)
    assert.equal(field.items.properties.effort,undefined)
    assert.equal(field.items.properties.slip,undefined)
    assert.equal(writer.inputSchema.properties.difficultyStars,undefined)
